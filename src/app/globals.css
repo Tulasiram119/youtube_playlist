@@ -68,7 +68,14 @@
   --color-yt-spec-surface-card: var(--yt-spec-surface-card);
   --color-yt-spec-static-white: var(--yt-spec-static-white);
   --shadow-yt-elevated: var(--yt-spec-shadow-elevated);
-  --animate-fade-in-up: fade-in-up 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+
+  /* Animations */
+  --animate-fade-in-up: fade-in-up 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-fade-in-up-1: fade-in-up 0.6s 0.05s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-fade-in-up-2: fade-in-up 0.6s 0.1s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-fade-in-up-3: fade-in-up 0.6s 0.15s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-scale-in: scale-in 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-shimmer: shimmer 1.6s ease-in-out infinite;
 }
 
 :root {
@@ -117,15 +124,19 @@
   --yt-spec-call-to-action: #065fd4;
   --yt-spec-icon-active-other: #000000;
   --yt-spec-icon-inactive: #000000;
-  --yt-spec-button-chip-background-hover: rgba(0, 0, 0, 0.1);
+  --yt-spec-button-chip-background-hover: rgba(0, 0, 0, 0.08);
   --yt-spec-brand-icon-active: #ff0000;
   --yt-spec-brand-icon-inactive: #606060;
-  --yt-spec-error-indicator: #ff0000;
+  --yt-spec-error-indicator: #cc0000;
   --yt-spec-10-percent-layer: rgba(0, 0, 0, 0.1);
   --yt-spec-outline: rgba(0, 0, 0, 0.1);
   --yt-spec-surface-card: #f9f9f9;
   --yt-spec-static-white: #ffffff;
-  --yt-spec-shadow-elevated: 0 1px 2px rgba(0, 0, 0, 0.06), 0 8px 24px rgba(0, 0, 0, 0.06);
+  --yt-spec-shadow-elevated: 0 1px 3px rgba(0, 0, 0, 0.08), 0 8px 32px rgba(0, 0, 0, 0.08);
+  --yt-spec-shadow-card-hover: 0 4px 12px rgba(0, 0, 0, 0.1), 0 16px 40px rgba(0, 0, 0, 0.12);
+
+  /* Dot grid */
+  --dot-grid: radial-gradient(circle, rgba(0,0,0,0.06) 1px, transparent 1px);
 }
 
 .dark {
@@ -166,22 +177,26 @@
   --yt-spec-raised-background: #212121;
   --yt-spec-menu-background: #282828;
   --yt-spec-inverted-background: #f1f1f1;
-  --yt-spec-additive-background: rgba(255, 255, 255, 0.1);
+  --yt-spec-additive-background: rgba(255, 255, 255, 0.06);
   --yt-spec-text-primary: #f1f1f1;
   --yt-spec-text-secondary: #aaaaaa;
   --yt-spec-text-disabled: #717171;
   --yt-spec-call-to-action: #3ea6ff;
   --yt-spec-icon-active-other: #ffffff;
   --yt-spec-icon-inactive: #ffffff;
-  --yt-spec-button-chip-background-hover: rgba(255, 255, 255, 0.2);
+  --yt-spec-button-chip-background-hover: rgba(255, 255, 255, 0.12);
   --yt-spec-brand-icon-active: #ff0000;
   --yt-spec-brand-icon-inactive: #909090;
   --yt-spec-error-indicator: #ff8983;
   --yt-spec-10-percent-layer: rgba(255, 255, 255, 0.1);
-  --yt-spec-outline: rgba(255, 255, 255, 0.2);
-  --yt-spec-surface-card: #212121;
+  --yt-spec-outline: rgba(255, 255, 255, 0.12);
+  --yt-spec-surface-card: #1a1a1a;
   --yt-spec-static-white: #ffffff;
-  --yt-spec-shadow-elevated: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.35);
+  --yt-spec-shadow-elevated: 0 1px 3px rgba(0, 0, 0, 0.5), 0 8px 32px rgba(0, 0, 0, 0.4);
+  --yt-spec-shadow-card-hover: 0 4px 16px rgba(0, 0, 0, 0.6), 0 16px 48px rgba(0, 0, 0, 0.5);
+
+  /* Dot grid */
+  --dot-grid: radial-gradient(circle, rgba(255,255,255,0.05) 1px, transparent 1px);
 }
 
 @layer base {
@@ -193,16 +208,56 @@
   }
   html {
     @apply font-sans;
+    scroll-behavior: smooth;
   }
 }
 
+/* ── Utility: dot-grid background ── */
+.bg-dot-grid {
+  background-image: var(--dot-grid);
+  background-size: 24px 24px;
+}
+
+/* ── Utility: shimmer skeleton ── */
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--yt-spec-surface-card) 25%,
+    var(--yt-spec-additive-background) 50%,
+    var(--yt-spec-surface-card) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.6s ease-in-out infinite;
+}
+
+/* ── Animations ── */
 @keyframes fade-in-up {
-  0% {
+  from {
     opacity: 0;
-    transform: translateY(20px);
+    transform: translateY(16px);
   }
-  100% {
+  to {
     opacity: 1;
     transform: translateY(0);
   }
+}
+
+@keyframes scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.93);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@keyframes spin-slow {
+  to { transform: rotate(360deg); }
 }

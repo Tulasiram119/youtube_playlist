@@ -9,13 +9,11 @@ export function ThemeToggle() {
   return (
     <button
       onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-      className="inline-flex size-10 items-center justify-center rounded-full text-yt-spec-icon-active-other transition-colors hover:bg-yt-spec-button-chip-background-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-yt-spec-call-to-action focus-visible:ring-offset-2 focus-visible:ring-offset-yt-spec-base-background"
+      className="group relative inline-flex size-9 items-center justify-center rounded-full text-yt-spec-text-secondary transition-all duration-200 hover:bg-yt-spec-button-chip-background-hover hover:text-yt-spec-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-yt-spec-call-to-action focus-visible:ring-offset-2 focus-visible:ring-offset-yt-spec-base-background"
       aria-label="Toggle theme"
     >
-      {/* Sun shows in light mode, hidden in dark mode */}
-      <Sun className="block dark:hidden h-6 w-6" />
-      {/* Moon shows in dark mode, hidden in light mode */}
-      <Moon className="hidden dark:block h-6 w-6" />
+      <Sun className="block size-[18px] rotate-0 scale-100 transition-all duration-300 dark:hidden dark:-rotate-90 dark:scale-0" />
+      <Moon className="absolute hidden size-[18px] rotate-90 scale-0 transition-all duration-300 dark:block dark:rotate-0 dark:scale-100" />
     </button>
   );
 }
