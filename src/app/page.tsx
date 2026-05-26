@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/page-header";
 import { PageLayout } from "@/components/page-layout";
 import { AddFeedDialog } from "@/components/add-feed-dialog";
 import { VideoCard } from "@/components/video-card";
-import { Rss, Loader2 } from "lucide-react";
+import { Rss, Loader2, RefreshCw } from "lucide-react";
 import { storage } from "@/lib/storage";
 import { Channel } from "@/lib/storage/types";
 import { FeedVideo } from "@/app/api/feed/route";
@@ -20,27 +20,17 @@ export default function FeedPage() {
   const [error, setError] = useState("");
 
   const loadFeed = useCallback(async (channelList: Channel[]) => {
-    if (channelList.length === 0) {
-      setState("ready");
-      return;
-    }
-
+    if (channelList.length === 0) { setState("ready"); return; }
     setState("loading-feed");
     setError("");
-
     try {
       const res = await fetch("/api/feed", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          channels: channelList.map((c) => ({
-            id: c.id,
-            rssUrl: c.rssUrl,
-            name: c.name,
-          })),
+          channels: channelList.map((c) => ({ id: c.id, rssUrl: c.rssUrl, name: c.name })),
         }),
       });
-
       if (!res.ok) throw new Error("Failed to load feed");
       const data = await res.json();
       setVideos(data.videos ?? []);
@@ -68,29 +58,38 @@ export default function FeedPage() {
 
   return (
     <PageLayout>
-      <div className="mb-10 flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
+      {/* Page header row */}
+      <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <PageHeader
           title="Feed"
-          description="Videos from channels you follow, in one place."
+          description="Latest videos from channels you follow."
           className="mb-0"
         />
         <AddFeedDialog onAdded={handleAdded} />
       </div>
 
+      {/* Video count chip */}
+      {state === "ready" && videos.length > 0 && (
+        <p className="mb-6 text-xs font-medium text-yt-spec-text-disabled">
+          {videos.length} video{videos.length !== 1 ? "s" : ""}
+        </p>
+      )}
+
       {isLoading ? (
-        <div className="flex flex-col items-center gap-4 py-24">
-          <Loader2 className="size-8 animate-spin text-yt-spec-text-secondary" />
-          <p className="text-sm text-yt-spec-text-secondary">
+        <div className="flex flex-col items-center gap-3 py-24">
+          <Loader2 className="size-7 animate-spin text-yt-spec-text-disabled" />
+          <p className="text-sm text-yt-spec-text-disabled">
             {state === "loading-channels" ? "Loading your channels…" : "Fetching latest videos…"}
           </p>
         </div>
       ) : state === "error" ? (
-        <div className="rounded-2xl border border-yt-spec-error-indicator/30 bg-yt-spec-surface-card p-8 text-center">
-          <p className="font-semibold text-yt-spec-error-indicator">{error}</p>
+        <div className="flex flex-col items-center gap-4 rounded-2xl border border-yt-spec-error-indicator/20 bg-yt-spec-error-indicator/5 px-8 py-16 text-center">
+          <p className="text-sm font-semibold text-yt-spec-error-indicator">{error}</p>
           <button
             onClick={() => loadFeed(channels)}
-            className="mt-4 rounded-full bg-yt-spec-call-to-action px-5 py-2 text-sm font-semibold text-yt-spec-static-white transition-opacity hover:opacity-90"
+            className="flex items-center gap-2 rounded-full border border-yt-spec-outline px-5 py-2 text-sm font-medium text-yt-spec-text-primary transition-colors hover:bg-yt-spec-button-chip-background-hover"
           >
+            <RefreshCw className="size-3.5" />
             Retry
           </button>
         </div>
@@ -98,18 +97,24 @@ export default function FeedPage() {
         <EmptyState
           icon={Rss}
           title="Nothing in your feed yet"
-          description="Subscribe to channels to see new uploads here."
+          description="Add a YouTube channel to start seeing their latest uploads here."
         />
       ) : videos.length === 0 ? (
         <EmptyState
           icon={Rss}
-          title="No videos found"
+          title="No recent videos"
           description="Your subscribed channels haven't posted anything recently."
         />
       ) : (
-        <div className="grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {videos.map((video) => (
-            <VideoCard key={video.id} video={video} />
+        <div className="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {videos.map((video, i) => (
+            <div
+              key={video.id}
+              style={{ animationDelay: `${Math.min(i * 30, 300)}ms` }}
+              className="animate-[fade-in-up_0.4s_cubic-bezier(0.16,1,0.3,1)_both]"
+            >
+              <VideoCard video={video} />
+            </div>
           ))}
         </div>
       )}
