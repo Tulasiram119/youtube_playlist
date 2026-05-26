@@ -8,7 +8,10 @@ export function Header() {
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
         <div className="flex min-w-0 flex-1 items-center gap-6">
           <BrandLogo />
-          <NavLinks />
+          {/* NavLinks hidden on mobile — navigation moves to bottom tab bar */}
+          <div className="hidden sm:flex">
+            <NavLinks />
+          </div>
         </div>
         <div className="flex shrink-0 items-center">
           <ThemeToggle />

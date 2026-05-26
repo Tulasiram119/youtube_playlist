@@ -46,8 +46,8 @@ export function VideoCard({ video }: { video: FeedVideo }) {
         {/* Duration-style overlay gradient at bottom */}
         <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/50 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
 
-        {/* Save button */}
-        <div className="absolute right-2 top-2 translate-y-1 opacity-0 transition-all duration-200 group-hover:translate-y-0 group-hover:opacity-100">
+        {/* Save button — always visible on mobile, hover-reveal on desktop */}
+        <div className="absolute right-2 top-2 sm:translate-y-1 sm:opacity-0 sm:transition-all sm:duration-200 sm:group-hover:translate-y-0 sm:group-hover:opacity-100">
           <SaveButton video={video} />
         </div>
       </div>
