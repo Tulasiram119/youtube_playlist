@@ -4,6 +4,7 @@ import "./globals.css";
 import { cn } from "@/lib/utils";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Header } from "@/components/header";
+import { BottomNav } from "@/components/bottom-nav";
 
 const geistSans = Geist({
   variable: "--font-sans",
@@ -44,9 +45,11 @@ export default function RootLayout({
       <body className="flex min-h-full flex-col">
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           <Header />
-          <div className="flex flex-1 flex-col">
+          {/* pb-16 reserves space for the mobile bottom nav bar */}
+          <div className="flex flex-1 flex-col pb-16 sm:pb-0">
             {children}
           </div>
+          <BottomNav />
         </ThemeProvider>
       </body>
     </html>

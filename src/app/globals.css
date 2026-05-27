@@ -261,3 +261,8 @@
 @keyframes spin-slow {
   to { transform: rotate(360deg); }
 }
+
+/* ── iOS safe area support for bottom nav ── */
+.safe-area-pb {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
