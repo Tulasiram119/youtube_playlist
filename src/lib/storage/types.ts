@@ -1,10 +1,13 @@
 export interface Channel {
-  id: string; // The YouTube channel ID
-  url: string; // Original URL provided
-  rssUrl: string; // Extracted RSS URL
-  name: string; // Channel name
-  avatarUrl?: string; // Channel avatar
-  addedAt: number; // Timestamp
+  id: string; // The YouTube channel ID (UC…)
+  url: string; // Original URL provided by the user
+  /** Uploads playlist ID from YouTube API (UU… or from contentDetails). Falls back to "UU" + id. */
+  uploadsPlaylistId?: string;
+  name: string; // Channel display name
+  avatarUrl?: string; // Channel avatar URL
+  addedAt: number; // Unix timestamp
+  // rssUrl kept for backward compatibility with already-saved channels
+  rssUrl?: string;
 }
 
 export interface SavedVideo {

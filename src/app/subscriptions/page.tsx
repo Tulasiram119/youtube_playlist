@@ -1,13 +1,11 @@
 "use client";
 
-import { useState, useEffect } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { PageLayout } from "@/components/page-layout";
 import { AddFeedDialog } from "@/components/add-feed-dialog";
 import { Users, Trash2, Loader2, ExternalLink } from "lucide-react";
-import { storage } from "@/lib/storage";
-import { Channel } from "@/lib/storage/types";
+import { useChannels, useRemoveChannel } from "@/lib/hooks";
 
 // Deterministic colour from channel name initial
 const AVATAR_COLOURS = [
@@ -27,24 +25,8 @@ function avatarColour(name: string): string {
 }
 
 export default function SubscriptionsPage() {
-  const [channels, setChannels] = useState<Channel[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    storage.getChannels().then((data) => {
-      setChannels(data);
-      setIsLoading(false);
-    });
-  }, []);
-
-  const handleAdded = (channel: Channel) => {
-    setChannels((prev) => [...prev, channel]);
-  };
-
-  const handleRemove = async (id: string) => {
-    await storage.removeChannel(id);
-    setChannels((prev) => prev.filter((c) => c.id !== id));
-  };
+  const { data: channels = [], isLoading } = useChannels();
+  const { mutate: removeChannel } = useRemoveChannel();
 
   return (
     <PageLayout>
@@ -54,7 +36,7 @@ export default function SubscriptionsPage() {
           description="Channels you follow and their latest content."
           className="mb-0"
         />
-        <AddFeedDialog onAdded={handleAdded} />
+        <AddFeedDialog />
       </div>
 
       {/* Channel count */}
@@ -67,7 +49,9 @@ export default function SubscriptionsPage() {
       {isLoading ? (
         <div className="flex flex-col items-center gap-3 py-24">
           <Loader2 className="size-7 animate-spin text-yt-spec-text-disabled" />
-          <p className="text-sm text-yt-spec-text-disabled">Loading channels…</p>
+          <p className="text-sm text-yt-spec-text-disabled">
+            Loading channels…
+          </p>
         </div>
       ) : channels.length === 0 ? (
         <EmptyState
@@ -108,7 +92,7 @@ export default function SubscriptionsPage() {
 
               {/* Remove */}
               <button
-                onClick={() => handleRemove(channel.id)}
+                onClick={() => removeChannel(channel.id)}
                 title="Unsubscribe"
                 className="ml-auto shrink-0 rounded-full p-2 text-yt-spec-text-disabled opacity-0 transition-all group-hover:opacity-100 hover:bg-yt-spec-error-indicator/10 hover:text-yt-spec-error-indicator focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yt-spec-error-indicator"
               >

@@ -1,0 +1,283 @@
+/**
+ * TanStack Query hooks for all remote / IDB data operations.
+ *
+ * Query key structure
+ * -------------------
+ *  channels:       ["channels"]
+ *  feed:           ["feed", <sorted-channel-ids>]
+ *  saved-videos:   ["saved-videos"]
+ *  video-info:     ["video-info", url]
+ *  is-saved:       ["is-saved", videoId]
+ */
+
+import {
+  useQuery,
+  useMutation,
+  useQueryClient,
+  type UseQueryOptions,
+} from "@tanstack/react-query";
+import { storage } from "@/lib/storage";
+import { Channel, SavedVideo } from "@/lib/storage/types";
+import { FeedVideo } from "@/app/api/feed/route";
+
+// ─── Query Keys ──────────────────────────────────────────────────────────────
+
+export const queryKeys = {
+  channels: ["channels"] as const,
+  feed: (channelIds: string[]) =>
+    ["feed", [...channelIds].sort().join(",")] as const,
+  savedVideos: ["saved-videos"] as const,
+  videoInfo: (url: string) => ["video-info", url] as const,
+  isSaved: (videoId: string) => ["is-saved", videoId] as const,
+};
+
+// ─── Channels ─────────────────────────────────────────────────────────────────
+
+/** Load all subscribed channels from IndexedDB. */
+export function useChannels(
+  options?: Partial<UseQueryOptions<Channel[]>>,
+) {
+  return useQuery<Channel[]>({
+    queryKey: queryKeys.channels,
+    queryFn: () => storage.getChannels(),
+    staleTime: 1000 * 60 * 60, // channels rarely change — cache 1 h
+    ...options,
+  });
+}
+
+/** Add a channel: calls the /api/channel endpoint then persists to IDB. */
+export function useAddChannel() {
+  const queryClient = useQueryClient();
+
+  return useMutation<Channel, Error, string>({
+    mutationFn: async (url: string) => {
+      const res = await fetch("/api/channel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Failed to add channel");
+
+      const channel: Channel = {
+        id: data.id,
+        url: data.url,
+        name: data.name,
+        uploadsPlaylistId: data.uploadsPlaylistId,
+        avatarUrl: data.avatarUrl ?? undefined,
+        addedAt: Date.now(),
+      };
+      await storage.addChannel(channel);
+      return channel;
+    },
+    onSuccess: (channel) => {
+      // Append to channel list without a full refetch
+      queryClient.setQueryData<Channel[]>(queryKeys.channels, (prev = []) => [
+        ...prev,
+        channel,
+      ]);
+      // Invalidate feed so it refetches with the new channel included
+      queryClient.invalidateQueries({ queryKey: ["feed"] });
+    },
+  });
+}
+
+/** Remove a channel from IDB. */
+export function useRemoveChannel() {
+  const queryClient = useQueryClient();
+
+  return useMutation<void, Error, string>({
+    mutationFn: (id: string) => storage.removeChannel(id),
+    onSuccess: (_, id) => {
+      queryClient.setQueryData<Channel[]>(queryKeys.channels, (prev = []) =>
+        prev.filter((c) => c.id !== id),
+      );
+      // Invalidate feed so it no longer shows this channel's videos
+      queryClient.invalidateQueries({ queryKey: ["feed"] });
+    },
+  });
+}
+
+// ─── Feed ─────────────────────────────────────────────────────────────────────
+
+interface FeedResult {
+  videos: FeedVideo[];
+}
+
+/**
+ * Fetch the video feed for the given channel list.
+ * The query is automatically skipped when there are no channels.
+ */
+export function useFeed(channels: Channel[]) {
+  const ids = channels.map((c) => c.id);
+
+  return useQuery<FeedResult>({
+    queryKey: queryKeys.feed(ids),
+    queryFn: async (): Promise<FeedResult> => {
+      const res = await fetch("/api/feed", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          channels: channels.map((c) => ({
+            id: c.id,
+            name: c.name,
+            uploadsPlaylistId: c.uploadsPlaylistId,
+          })),
+        }),
+      });
+      if (!res.ok) throw new Error("Failed to load feed");
+      return res.json();
+    },
+    enabled: ids.length > 0,
+    staleTime: 1000 * 60 * 15, // 15 min
+    gcTime: 1000 * 60 * 30,
+  });
+}
+
+// ─── Saved Videos ─────────────────────────────────────────────────────────────
+
+/** Load saved videos from IndexedDB, sorted newest-first. */
+export function useSavedVideos() {
+  return useQuery<SavedVideo[]>({
+    queryKey: queryKeys.savedVideos,
+    queryFn: async () => {
+      const data = await storage.getSavedVideos();
+      return [...data].sort((a, b) => b.savedAt - a.savedAt);
+    },
+    staleTime: 1000 * 60 * 60, // rarely changes from outside this tab
+  });
+}
+
+/** Check whether a single video is saved (used by SaveButton). */
+export function useIsVideoSaved(videoId: string) {
+  return useQuery<boolean>({
+    queryKey: queryKeys.isSaved(videoId),
+    queryFn: () => storage.isVideoSaved(videoId),
+    staleTime: Infinity, // managed entirely via cache updates below
+  });
+}
+
+/** Save a video from the feed. */
+export function useSaveVideo() {
+  const queryClient = useQueryClient();
+
+  return useMutation<SavedVideo, Error, FeedVideo>({
+    mutationFn: async (video: FeedVideo) => {
+      const saved: SavedVideo = {
+        id: video.id,
+        url: video.url,
+        title: video.title,
+        thumbnailUrl: video.thumbnailUrl,
+        channelName: video.channelName,
+        publishedAt: video.publishedAt,
+        savedAt: Date.now(),
+      };
+      await storage.saveVideo(saved);
+      return saved;
+    },
+    onSuccess: (saved) => {
+      // Update is-saved flag immediately
+      queryClient.setQueryData(queryKeys.isSaved(saved.id), true);
+      // Prepend to saved-videos list
+      queryClient.setQueryData<SavedVideo[]>(
+        queryKeys.savedVideos,
+        (prev = []) => [saved, ...prev],
+      );
+    },
+  });
+}
+
+/** Unsave a video. */
+export function useUnsaveVideo() {
+  const queryClient = useQueryClient();
+
+  return useMutation<void, Error, string>({
+    mutationFn: (videoId: string) => storage.unsaveVideo(videoId),
+    onSuccess: (_, videoId) => {
+      queryClient.setQueryData(queryKeys.isSaved(videoId), false);
+      queryClient.setQueryData<SavedVideo[]>(
+        queryKeys.savedVideos,
+        (prev = []) => prev.filter((v) => v.id !== videoId),
+      );
+    },
+  });
+}
+
+// ─── Video Info (for AddSavedVideoDialog) ────────────────────────────────────
+
+interface VideoInfoResult {
+  id: string;
+  url: string;
+  title: string;
+  thumbnailUrl: string;
+  channelName: string;
+  publishedAt: string;
+}
+
+/**
+ * Fetch metadata for a YouTube URL via /api/video-info.
+ * Disabled by default; call `refetch()` manually when the user submits.
+ */
+export function useVideoInfo(url: string) {
+  return useQuery<VideoInfoResult>({
+    queryKey: queryKeys.videoInfo(url),
+    queryFn: async (): Promise<VideoInfoResult> => {
+      const res = await fetch("/api/video-info", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Failed to fetch video info");
+      return data;
+    },
+    enabled: false,          // fetch only on explicit trigger
+    staleTime: Infinity,     // video metadata doesn't change
+    retry: 0,
+  });
+}
+
+/** Save a video from an arbitrary URL (fetches info then persists). */
+export function useSaveVideoByUrl() {
+  const queryClient = useQueryClient();
+
+  return useMutation<SavedVideo, Error, string>({
+    mutationFn: async (url: string) => {
+      const res = await fetch("/api/video-info", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Failed to fetch video info");
+
+      const saved: SavedVideo = {
+        id: data.id,
+        url: data.url,
+        title: data.title,
+        thumbnailUrl: data.thumbnailUrl,
+        channelName: data.channelName,
+        publishedAt: data.publishedAt,
+        savedAt: Date.now(),
+      };
+      await storage.saveVideo(saved);
+      return saved;
+    },
+    onSuccess: (saved) => {
+      queryClient.setQueryData(queryKeys.isSaved(saved.id), true);
+      queryClient.setQueryData<SavedVideo[]>(
+        queryKeys.savedVideos,
+        (prev = []) => [saved, ...prev],
+      );
+      // Also cache the video-info result for future lookups
+      queryClient.setQueryData(queryKeys.videoInfo(saved.url), {
+        id: saved.id,
+        url: saved.url,
+        title: saved.title,
+        thumbnailUrl: saved.thumbnailUrl,
+        channelName: saved.channelName,
+        publishedAt: saved.publishedAt,
+      } satisfies VideoInfoResult);
+    },
+  });
+}

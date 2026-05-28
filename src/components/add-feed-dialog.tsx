@@ -2,25 +2,26 @@
 
 import { useState, useRef, useEffect } from "react";
 import { Plus, X, Loader2 } from "lucide-react";
-import { storage } from "@/lib/storage";
-import { Channel } from "@/lib/storage/types";
+import { useAddChannel } from "@/lib/hooks";
 
-export function AddFeedDialog({ onAdded }: { onAdded?: (channel: Channel) => void }) {
+export function AddFeedDialog() {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [url, setUrl] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState("");
+
+  const { mutate: addChannel, isPending, error, reset } = useAddChannel();
 
   const openDialog = () => {
     dialogRef.current?.showModal();
     setUrl("");
-    setError("");
-    // Focus input after dialog opens
+    reset();
     setTimeout(() => inputRef.current?.focus(), 50);
   };
 
-  const closeDialog = () => dialogRef.current?.close();
+  const closeDialog = () => {
+    dialogRef.current?.close();
+    reset();
+  };
 
   useEffect(() => {
     const handleBackdropClick = (e: MouseEvent) => {
@@ -29,40 +30,12 @@ export function AddFeedDialog({ onAdded }: { onAdded?: (channel: Channel) => voi
     const dialog = dialogRef.current;
     dialog?.addEventListener("click", handleBackdropClick);
     return () => dialog?.removeEventListener("click", handleBackdropClick);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setIsLoading(true);
-    setError("");
-
-    try {
-      const res = await fetch("/api/channel", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url }),
-      });
-
-      const data = await res.json();
-
-      if (!res.ok) throw new Error(data.error || "Failed to add channel");
-
-      const channel: Channel = {
-        id: data.id,
-        url: data.url,
-        rssUrl: data.rssUrl,
-        name: data.name,
-        addedAt: Date.now(),
-      };
-
-      await storage.addChannel(channel);
-      onAdded?.(channel);
-      closeDialog();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "An error occurred");
-    } finally {
-      setIsLoading(false);
-    }
+    addChannel(url, { onSuccess: () => closeDialog() });
   };
 
   return (
@@ -115,7 +88,7 @@ export function AddFeedDialog({ onAdded }: { onAdded?: (channel: Channel) => voi
               />
               {error && (
                 <p className="flex items-start gap-1.5 text-xs font-medium text-yt-spec-error-indicator">
-                  {error}
+                  {error.message}
                 </p>
               )}
             </div>
@@ -130,11 +103,11 @@ export function AddFeedDialog({ onAdded }: { onAdded?: (channel: Channel) => voi
               </button>
               <button
                 type="submit"
-                disabled={isLoading}
+                disabled={isPending}
                 className="flex items-center gap-2 rounded-full bg-yt-spec-call-to-action px-5 py-2 text-sm font-semibold text-yt-spec-static-white transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yt-spec-call-to-action"
               >
-                {isLoading && <Loader2 className="size-3.5 animate-spin" />}
-                {isLoading ? "Adding…" : "Add Channel"}
+                {isPending && <Loader2 className="size-3.5 animate-spin" />}
+                {isPending ? "Adding…" : "Add Channel"}
               </button>
             </div>
           </form>
