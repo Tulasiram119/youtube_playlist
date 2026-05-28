@@ -1,61 +1,137 @@
 import { NextResponse } from "next/server";
 
+const YT_API_KEY = process.env.YOUTUBE_API_KEY;
+const YT_API = "https://www.googleapis.com/youtube/v3";
+
+// ─── URL parser ───────────────────────────────────────────────────────────────
+
+type ChannelRef =
+  | { type: "id"; value: string }
+  | { type: "handle"; value: string }   // @mkbhd
+  | { type: "username"; value: string }; // legacy /user/ URLs
+
+function parseChannelUrl(rawUrl: string): ChannelRef | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    return null;
+  }
+
+  if (
+    !parsed.hostname.includes("youtube.com") &&
+    !parsed.hostname.includes("youtu.be")
+  ) {
+    return null;
+  }
+
+  const path = parsed.pathname;
+
+  // https://www.youtube.com/@handle
+  if (path.startsWith("/@")) {
+    return { type: "handle", value: path.slice(1) }; // keep leading @
+  }
+
+  // https://www.youtube.com/channel/UCxxxxxxx
+  const channelMatch = path.match(/^\/channel\/(UC[^/?]+)/);
+  if (channelMatch) return { type: "id", value: channelMatch[1] };
+
+  // https://www.youtube.com/user/username  (legacy)
+  const userMatch = path.match(/^\/user\/([^/?]+)/);
+  if (userMatch) return { type: "username", value: userMatch[1] };
+
+  // https://www.youtube.com/c/customname  (treat as handle)
+  const cMatch = path.match(/^\/c\/([^/?]+)/);
+  if (cMatch) return { type: "handle", value: "@" + cMatch[1] };
+
+  return null;
+}
+
+// ─── YouTube API helper ───────────────────────────────────────────────────────
+
+interface YTChannel {
+  id: string;
+  snippet: {
+    title: string;
+    thumbnails?: {
+      default?: { url: string };
+      medium?: { url: string };
+      high?: { url: string };
+    };
+  };
+  contentDetails: {
+    relatedPlaylists: { uploads: string };
+  };
+}
+
+async function fetchChannel(ref: ChannelRef): Promise<YTChannel | null> {
+  const params = new URLSearchParams({
+    part: "snippet,contentDetails",
+    key: YT_API_KEY!,
+    maxResults: "1",
+  });
+
+  if (ref.type === "id") params.set("id", ref.value);
+  else if (ref.type === "handle") params.set("forHandle", ref.value);
+  else if (ref.type === "username") params.set("forUsername", ref.value);
+
+  const res = await fetch(`${YT_API}/channels?${params}`);
+  if (!res.ok) return null;
+  const data = await res.json();
+  return (data.items?.[0] as YTChannel) ?? null;
+}
+
+// ─── Route handler ────────────────────────────────────────────────────────────
+
 export async function POST(request: Request) {
+  if (!YT_API_KEY) {
+    return NextResponse.json(
+      { error: "YouTube API key is not configured. Set YOUTUBE_API_KEY in your .env.local file." },
+      { status: 500 },
+    );
+  }
+
   try {
     const { url } = await request.json();
-    if (!url) {
+    if (!url || typeof url !== "string") {
       return NextResponse.json({ error: "URL is required" }, { status: 400 });
     }
 
-    // Basic URL validation
-    const parsedUrl = new URL(url);
-    if (!parsedUrl.hostname.includes("youtube.com") && !parsedUrl.hostname.includes("youtu.be")) {
-      return NextResponse.json({ error: "Not a valid YouTube URL. Example: https://youtube.com/@mkbhd" }, { status: 400 });
+    const ref = parseChannelUrl(url);
+    if (!ref) {
+      return NextResponse.json(
+        {
+          error:
+            "Not a valid YouTube channel URL. Try formats like https://youtube.com/@mkbhd or https://youtube.com/channel/UC…",
+        },
+        { status: 400 },
+      );
     }
 
-    // Fetch the channel page to extract RSS feed. 
-    // Doing this server-side prevents CORS issues.
-    const response = await fetch(url, {
-      headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        "Accept-Language": "en-US,en;q=0.9",
-      },
-      next: { revalidate: 3600 }
-    });
-
-    if (!response.ok) {
-      return NextResponse.json({ error: "Failed to fetch channel page" }, { status: 500 });
+    const channel = await fetchChannel(ref);
+    if (!channel) {
+      return NextResponse.json(
+        { error: "Channel not found. Make sure the URL is correct and the channel is public." },
+        { status: 404 },
+      );
     }
 
-    const html = await response.text();
-    
-    // Extract RSS URL
-    const rssMatch = html.match(/<link rel="alternate" type="application\/rss\+xml" title="RSS" href="([^"]+)">/);
-    if (!rssMatch) {
-      return NextResponse.json({ error: "Could not find RSS feed for this channel. Make sure it's a valid channel link." }, { status: 404 });
-    }
-    const rssUrl = rssMatch[1];
-    
-    // Extract Channel Name
-    const titleMatch = html.match(/<title>([^<]+)<\/title>/);
-    const name = titleMatch ? titleMatch[1].replace(" - YouTube", "") : "Unknown Channel";
-    
-    // Extract Channel ID from RSS url (format: ...?channel_id=ID)
-    const urlObj = new URL(rssUrl);
-    const channelId = urlObj.searchParams.get("channel_id");
-    
-    if (!channelId) {
-      return NextResponse.json({ error: "Could not extract channel ID from feed URL" }, { status: 404 });
-    }
-    
+    const avatarUrl =
+      channel.snippet.thumbnails?.medium?.url ??
+      channel.snippet.thumbnails?.default?.url;
+
     return NextResponse.json({
-      id: channelId,
-      rssUrl: rssUrl,
-      name: name,
-      url: url,
+      id: channel.id,
+      name: channel.snippet.title,
+      uploadsPlaylistId: channel.contentDetails.relatedPlaylists.uploads,
+      avatarUrl: avatarUrl ?? null,
+      url,
     });
-  } catch (error) {
-    console.error("Error parsing YouTube channel:", error);
-    return NextResponse.json({ error: "Internal server error. Check if the URL is correct." }, { status: 500 });
+  } catch (err) {
+    console.error("[channel] Error:", err);
+    return NextResponse.json(
+      { error: "Internal server error. Check if the URL is correct." },
+      { status: 500 },
+    );
   }
 }

@@ -1,10 +1,8 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
 import { Bookmark } from "lucide-react";
-import { storage } from "@/lib/storage";
 import { FeedVideo } from "@/app/api/feed/route";
-import { SavedVideo } from "@/lib/storage/types";
+import { useIsVideoSaved, useSaveVideo, useUnsaveVideo } from "@/lib/hooks";
 
 interface SaveButtonProps {
   video: FeedVideo;
@@ -12,41 +10,21 @@ interface SaveButtonProps {
 }
 
 export function SaveButton({ video, className = "" }: SaveButtonProps) {
-  const [isSaved, setIsSaved] = useState(false);
-  const [isPending, setIsPending] = useState(false);
+  const { data: isSaved = false } = useIsVideoSaved(video.id);
+  const { mutate: save, isPending: isSaving } = useSaveVideo();
+  const { mutate: unsave, isPending: isUnsaving } = useUnsaveVideo();
 
-  useEffect(() => {
-    storage.isVideoSaved(video.id).then(setIsSaved);
-  }, [video.id]);
+  const isPending = isSaving || isUnsaving;
 
-  const toggle = useCallback(
-    async (e: React.MouseEvent) => {
-      e.preventDefault(); // don't navigate the parent <a>
-      e.stopPropagation();
-      setIsPending(true);
-      try {
-        if (isSaved) {
-          await storage.unsaveVideo(video.id);
-          setIsSaved(false);
-        } else {
-          const saved: SavedVideo = {
-            id: video.id,
-            url: video.url,
-            title: video.title,
-            thumbnailUrl: video.thumbnailUrl,
-            channelName: video.channelName,
-            publishedAt: video.publishedAt,
-            savedAt: Date.now(),
-          };
-          await storage.saveVideo(saved);
-          setIsSaved(true);
-        }
-      } finally {
-        setIsPending(false);
-      }
-    },
-    [isSaved, video]
-  );
+  const toggle = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (isSaved) {
+      unsave(video.id);
+    } else {
+      save(video);
+    }
+  };
 
   return (
     <button
