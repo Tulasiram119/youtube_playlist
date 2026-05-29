@@ -16,9 +16,10 @@ import {
   useQueryClient,
   type UseQueryOptions,
 } from "@tanstack/react-query";
+import { useCallback, useRef, useState } from "react";
 import { storage } from "@/lib/storage";
 import { Channel, SavedVideo } from "@/lib/storage/types";
-import { FeedVideo } from "@/app/api/feed/route";
+import { FeedVideo, FeedStreamEvent } from "@/app/api/feed/route";
 
 // ─── Query Keys ──────────────────────────────────────────────────────────────
 
@@ -98,40 +99,122 @@ export function useRemoveChannel() {
   });
 }
 
-// ─── Feed ─────────────────────────────────────────────────────────────────────
+// ─── Feed (streaming) ─────────────────────────────────────────────────────────
 
 interface FeedResult {
   videos: FeedVideo[];
 }
 
+/** Merge new videos into an existing sorted (newest-first) array, deduplicating by ID. */
+function mergeVideos(existing: FeedVideo[], incoming: FeedVideo[]): FeedVideo[] {
+  const seen = new Set(existing.map((v) => v.id));
+  const newVideos = incoming.filter((v) => !seen.has(v.id));
+  if (newVideos.length === 0) return existing;
+
+  const merged = [...existing, ...newVideos];
+  merged.sort(
+    (a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime(),
+  );
+  return merged;
+}
+
 /**
- * Fetch the video feed for the given channel list.
- * The query is automatically skipped when there are no channels.
+ * Fetch the video feed for the given channel list via an NDJSON stream.
+ *
+ * Videos appear progressively as each batch of channels resolves,
+ * so the user sees results within seconds instead of waiting for
+ * all 50+ channels.
+ *
+ * Returns the standard useQuery result plus:
+ * - `isStreaming` — true while the stream is still receiving chunks
  */
 export function useFeed(channels: Channel[]) {
   const ids = channels.map((c) => c.id);
+  const queryClient = useQueryClient();
+  const [isStreaming, setIsStreaming] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
 
-  return useQuery<FeedResult>({
-    queryKey: queryKeys.feed(ids),
-    queryFn: async (): Promise<FeedResult> => {
-      const res = await fetch("/api/feed", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          channels: channels.map((c) => ({
-            id: c.id,
-            name: c.name,
-            uploadsPlaylistId: c.uploadsPlaylistId,
-          })),
-        }),
-      });
-      if (!res.ok) throw new Error("Failed to load feed");
-      return res.json();
-    },
+  const queryKey = queryKeys.feed(ids);
+
+  const streamFeed = useCallback(async (): Promise<FeedResult> => {
+    // Abort any in-flight stream
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    setIsStreaming(true);
+
+    const res = await fetch("/api/feed", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        channels: channels.map((c) => ({
+          id: c.id,
+          name: c.name,
+          uploadsPlaylistId: c.uploadsPlaylistId,
+        })),
+      }),
+      signal: controller.signal,
+    });
+
+    if (!res.ok) {
+      setIsStreaming(false);
+      throw new Error("Failed to load feed");
+    }
+
+    const reader = res.body?.getReader();
+    if (!reader) {
+      setIsStreaming(false);
+      throw new Error("Stream not available");
+    }
+
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let allVideos: FeedVideo[] = [];
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        // Keep the last incomplete line in the buffer
+        buffer = lines.pop() ?? "";
+
+        for (const line of lines) {
+          if (!line.trim()) continue;
+
+          try {
+            const event: FeedStreamEvent = JSON.parse(line);
+
+            if (event.type === "chunk") {
+              allVideos = mergeVideos(allVideos, event.videos);
+              // Update the query cache so the UI re-renders with new videos
+              queryClient.setQueryData<FeedResult>(queryKey, { videos: allVideos });
+            }
+          } catch {
+            // Skip malformed lines
+          }
+        }
+      }
+    } finally {
+      reader.releaseLock();
+      setIsStreaming(false);
+    }
+
+    return { videos: allVideos };
+  }, [channels, queryClient, queryKey]);
+
+  const query = useQuery<FeedResult>({
+    queryKey,
+    queryFn: streamFeed,
     enabled: ids.length > 0,
     staleTime: 1000 * 60 * 15, // 15 min
     gcTime: 1000 * 60 * 30,
   });
+
+  return { ...query, isStreaming };
 }
 
 // ─── Saved Videos ─────────────────────────────────────────────────────────────
