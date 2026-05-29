@@ -16,10 +16,11 @@ export default function FeedPage() {
     isLoading: isLoadingFeed,
     isError,
     refetch,
+    isStreaming,
   } = useFeed(channels);
 
   const videos = data?.videos ?? [];
-  const isLoading = isLoadingChannels || isLoadingFeed;
+  const isInitialLoading = isLoadingChannels || (isLoadingFeed && videos.length === 0);
 
   return (
     <PageLayout>
@@ -33,14 +34,25 @@ export default function FeedPage() {
         <AddFeedDialog />
       </div>
 
-      {/* Video count chip */}
-      {!isLoading && !isError && videos.length > 0 && (
-        <p className="mb-6 text-xs font-medium text-yt-spec-text-disabled">
-          {videos.length} video{videos.length !== 1 ? "s" : ""}
-        </p>
+      {/* Video count chip + streaming indicator */}
+      {!isInitialLoading && !isError && videos.length > 0 && (
+        <div className="mb-6 flex items-center gap-3">
+          <p className="text-xs font-medium text-yt-spec-text-disabled">
+            {videos.length} video{videos.length !== 1 ? "s" : ""}
+          </p>
+          {isStreaming && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-yt-spec-call-to-action/10 px-2.5 py-0.5 text-[11px] font-medium text-yt-spec-call-to-action">
+              <span className="relative flex size-1.5">
+                <span className="absolute inline-flex size-full animate-ping rounded-full bg-yt-spec-call-to-action opacity-75" />
+                <span className="relative inline-flex size-1.5 rounded-full bg-yt-spec-call-to-action" />
+              </span>
+              Loading more…
+            </span>
+          )}
+        </div>
       )}
 
-      {isLoading ? (
+      {isInitialLoading ? (
         <div className="flex flex-col items-center gap-3 py-24">
           <Loader2 className="size-7 animate-spin text-yt-spec-text-disabled" />
           <p className="text-sm text-yt-spec-text-disabled">
@@ -49,7 +61,7 @@ export default function FeedPage() {
               : "Fetching latest videos…"}
           </p>
         </div>
-      ) : isError ? (
+      ) : isError && videos.length === 0 ? (
         <div className="flex flex-col items-center gap-4 rounded-2xl border border-yt-spec-error-indicator/20 bg-yt-spec-error-indicator/5 px-8 py-16 text-center">
           <p className="text-sm font-semibold text-yt-spec-error-indicator">
             Could not load your feed. Check your connection and try again.
@@ -90,3 +102,4 @@ export default function FeedPage() {
     </PageLayout>
   );
 }
+
