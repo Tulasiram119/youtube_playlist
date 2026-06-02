@@ -6,10 +6,10 @@ import { cn } from "@/lib/utils";
 import { Rss, Users, Bookmark, GraduationCap } from "lucide-react";
 
 const navItems = [
-  { href: "/", label: "Feed", icon: Rss },
+  { href: "/courses", label: "Courses", icon: GraduationCap },
+  { href: "/feed", label: "Feed", icon: Rss },
   { href: "/subscriptions", label: "Subscriptions", icon: Users },
   { href: "/saved", label: "Saved", icon: Bookmark },
-  { href: "/courses", label: "Courses", icon: GraduationCap },
 ] as const;
 
 export function NavLinks() {
@@ -21,8 +21,7 @@ export function NavLinks() {
       aria-label="Main"
     >
       {navItems.map(({ href, label, icon: Icon }) => {
-        const isActive =
-          href === "/" ? pathname === "/" : pathname.startsWith(href);
+        const isActive = pathname.startsWith(href);
 
         return (
           <Link

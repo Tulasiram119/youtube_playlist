@@ -25,7 +25,7 @@ export default function ErrorPage({ error, reset }: ErrorPageProps) {
       <StatusPage
         code="Error"
         title="Something went wrong"
-        description="An unexpected error occurred. You can try again or return to your feed."
+        description="An unexpected error occurred. You can try again or return to your courses."
         icon={AlertTriangle}
         actions={
           <>
@@ -36,8 +36,8 @@ export default function ErrorPage({ error, reset }: ErrorPageProps) {
             >
               Try again
             </button>
-            <Link href="/" className={statusPageActionSecondaryClassName}>
-              Go to Feed
+            <Link href="/courses" className={statusPageActionSecondaryClassName}>
+              Go to Courses
             </Link>
           </>
         }

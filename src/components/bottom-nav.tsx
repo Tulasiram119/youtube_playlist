@@ -6,10 +6,10 @@ import { cn } from "@/lib/utils";
 import { Rss, Users, Bookmark, GraduationCap } from "lucide-react";
 
 const navItems = [
-  { href: "/", label: "Feed", icon: Rss },
+  { href: "/courses", label: "Courses", icon: GraduationCap },
+  { href: "/feed", label: "Feed", icon: Rss },
   { href: "/subscriptions", label: "Subscriptions", icon: Users },
   { href: "/saved", label: "Saved", icon: Bookmark },
-  { href: "/courses", label: "Courses", icon: GraduationCap },
 ] as const;
 
 export function BottomNav() {
@@ -21,8 +21,7 @@ export function BottomNav() {
       className="sm:hidden fixed bottom-0 inset-x-0 z-50 flex items-stretch border-t border-yt-spec-outline bg-yt-spec-base-background/95 backdrop-blur-xl safe-area-pb"
     >
       {navItems.map(({ href, label, icon: Icon }) => {
-        const isActive =
-          href === "/" ? pathname === "/" : pathname.startsWith(href);
+        const isActive = pathname.startsWith(href);
 
         return (
           <Link
