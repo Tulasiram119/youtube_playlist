@@ -20,6 +20,20 @@ export interface SavedVideo {
   savedAt: number; // Timestamp when user saved it
 }
 
+export interface Course {
+  id: string;
+  url: string;
+  title: string;
+  channelName: string;
+  thumbnailUrl?: string;
+  addedAt: number;
+}
+
+export interface WatchedVideo {
+  id: string;
+  watchedAt: number;
+}
+
 export interface StorageService {
   getChannels(): Promise<Channel[]>;
   addChannel(channel: Channel): Promise<void>;
@@ -29,4 +43,13 @@ export interface StorageService {
   saveVideo(video: SavedVideo): Promise<void>;
   unsaveVideo(id: string): Promise<void>;
   isVideoSaved(id: string): Promise<boolean>;
+
+  getCourses(): Promise<Course[]>;
+  addCourse(course: Course): Promise<void>;
+  removeCourse(id: string): Promise<void>;
+
+  getWatchedVideos(): Promise<WatchedVideo[]>;
+  markVideoWatched(id: string): Promise<void>;
+  unmarkVideoWatched(id: string): Promise<void>;
+  isVideoWatched(id: string): Promise<boolean>;
 }
