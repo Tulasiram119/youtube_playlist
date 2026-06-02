@@ -260,7 +260,7 @@ export default function SubscriptionsPage() {
               <button
                 onClick={() => removeChannel(channel.id)}
                 title="Unsubscribe"
-                className="ml-auto shrink-0 rounded-full p-2 text-yt-spec-text-disabled opacity-0 transition-all group-hover:opacity-100 hover:bg-yt-spec-error-indicator/10 hover:text-yt-spec-error-indicator focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yt-spec-error-indicator"
+                className="ml-auto shrink-0 rounded-full p-2 text-yt-spec-text-disabled opacity-100 transition-all sm:opacity-0 sm:group-hover:opacity-100 hover:bg-yt-spec-error-indicator/10 hover:text-yt-spec-error-indicator focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yt-spec-error-indicator"
               >
                 <Trash2 className="size-4" />
               </button>
