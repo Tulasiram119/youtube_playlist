@@ -18,7 +18,7 @@ import {
 } from "@tanstack/react-query";
 import { useCallback, useRef, useState } from "react";
 import { storage } from "@/lib/storage";
-import { Channel, SavedVideo } from "@/lib/storage/types";
+import { Channel, SavedVideo, Course, WatchedVideo } from "@/lib/storage/types";
 import { FeedVideo, FeedStreamEvent } from "@/app/api/feed/route";
 
 // ─── Query Keys ──────────────────────────────────────────────────────────────
@@ -30,6 +30,10 @@ export const queryKeys = {
   savedVideos: ["saved-videos"] as const,
   videoInfo: (url: string) => ["video-info", url] as const,
   isSaved: (videoId: string) => ["is-saved", videoId] as const,
+  courses: ["courses"] as const,
+  playlist: (id: string) => ["playlist", id] as const,
+  watchedVideos: ["watched-videos"] as const,
+  isWatched: (videoId: string) => ["is-watched", videoId] as const,
 };
 
 // ─── Channels ─────────────────────────────────────────────────────────────────
@@ -361,6 +365,121 @@ export function useSaveVideoByUrl() {
         channelName: saved.channelName,
         publishedAt: saved.publishedAt,
       } satisfies VideoInfoResult);
+    },
+  });
+}
+
+// ─── Courses ──────────────────────────────────────────────────────────────────
+
+export function useCourses() {
+  return useQuery<Course[]>({
+    queryKey: queryKeys.courses,
+    queryFn: () => storage.getCourses(),
+    staleTime: 1000 * 60 * 60,
+  });
+}
+
+export function useAddCourse() {
+  const queryClient = useQueryClient();
+
+  return useMutation<Course, Error, string>({
+    mutationFn: async (url: string) => {
+      const res = await fetch("/api/playlist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Failed to add course");
+
+      const course: Course = {
+        id: data.id,
+        url: data.url,
+        title: data.title,
+        channelName: data.channelName,
+        thumbnailUrl: data.thumbnailUrl,
+        addedAt: Date.now(),
+      };
+      await storage.addCourse(course);
+      return course;
+    },
+    onSuccess: (course) => {
+      queryClient.setQueryData<Course[]>(queryKeys.courses, (prev = []) => [
+        ...prev,
+        course,
+      ]);
+    },
+  });
+}
+
+export function useRemoveCourse() {
+  const queryClient = useQueryClient();
+
+  return useMutation<void, Error, string>({
+    mutationFn: (id: string) => storage.removeCourse(id),
+    onSuccess: (_, id) => {
+      queryClient.setQueryData<Course[]>(queryKeys.courses, (prev = []) =>
+        prev.filter((c) => c.id !== id),
+      );
+    },
+  });
+}
+
+export function usePlaylistVideos(playlistId: string) {
+  return useQuery({
+    queryKey: queryKeys.playlist(playlistId),
+    queryFn: async () => {
+      const res = await fetch("/api/playlist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: `https://youtube.com/playlist?list=${playlistId}` }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Failed to fetch playlist videos");
+      return data.videos;
+    },
+    enabled: !!playlistId,
+    staleTime: 1000 * 60 * 15,
+  });
+}
+
+// ─── Watched Videos ───────────────────────────────────────────────────────────
+
+export function useWatchedVideos() {
+  return useQuery<WatchedVideo[]>({
+    queryKey: queryKeys.watchedVideos,
+    queryFn: () => storage.getWatchedVideos(),
+  });
+}
+
+export function useIsVideoWatched(videoId: string) {
+  return useQuery<boolean>({
+    queryKey: queryKeys.isWatched(videoId),
+    queryFn: () => storage.isVideoWatched(videoId),
+    staleTime: Infinity,
+  });
+}
+
+export function useMarkVideoWatched() {
+  const queryClient = useQueryClient();
+
+  return useMutation<void, Error, string>({
+    mutationFn: (videoId: string) => storage.markVideoWatched(videoId),
+    onSuccess: (_, videoId) => {
+      queryClient.setQueryData(queryKeys.isWatched(videoId), true);
+      queryClient.invalidateQueries({ queryKey: queryKeys.watchedVideos });
+    },
+  });
+}
+
+export function useUnmarkVideoWatched() {
+  const queryClient = useQueryClient();
+
+  return useMutation<void, Error, string>({
+    mutationFn: (videoId: string) => storage.unmarkVideoWatched(videoId),
+    onSuccess: (_, videoId) => {
+      queryClient.setQueryData(queryKeys.isWatched(videoId), false);
+      queryClient.invalidateQueries({ queryKey: queryKeys.watchedVideos });
     },
   });
 }
