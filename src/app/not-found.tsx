@@ -15,8 +15,8 @@ export default function NotFound() {
         description="The page you are looking for does not exist or may have been moved."
         icon={FileQuestion}
         actions={
-          <Link href="/" className={statusPageActionPrimaryClassName}>
-            Go to Feed
+          <Link href="/courses" className={statusPageActionPrimaryClassName}>
+            Go to Courses
           </Link>
         }
       />

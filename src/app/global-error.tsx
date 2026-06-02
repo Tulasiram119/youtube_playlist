@@ -10,6 +10,7 @@ import {
   statusPageActionPrimaryClassName,
   statusPageActionSecondaryClassName,
 } from "@/components/status-page";
+import Link from "next/link";
 
 const geistSans = Geist({
   variable: "--font-sans",
@@ -52,9 +53,12 @@ export default function GlobalErrorPage({ error, reset }: GlobalErrorPageProps) 
                 >
                   Try again
                 </button>
-                <a href="/" className={statusPageActionSecondaryClassName}>
-                  Go to Feed
-                </a>
+                <Link
+                  href="/courses"
+                  className={statusPageActionSecondaryClassName}
+                >
+                  Go to Courses
+                </Link>
               </>
             }
           />
