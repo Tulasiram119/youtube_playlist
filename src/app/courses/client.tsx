@@ -1,16 +1,89 @@
 "use client";
 
-import { useCourses } from "@/lib/hooks";
+import { useRef, useState } from "react";
+import { useCourses, useRemoveCourse, useAddCourse } from "@/lib/hooks";
 import { EmptyState } from "@/components/empty-state";
-import { GraduationCap, Loader2, PlayCircle, Trash2 } from "lucide-react";
+import { GraduationCap, Loader2, PlayCircle, Trash2, Download, Upload, CheckCircle2, XCircle } from "lucide-react";
 import { AddCourseDialog } from "@/components/add-course-dialog";
 import { PageHeader } from "@/components/page-header";
 import Link from "next/link";
-import { useRemoveCourse } from "@/lib/hooks";
+
+function exportCoursesCsv(courses: { id: string; url: string }[]) {
+  const header = "Course Id,Course Url";
+  const rows = courses.map((c) => `${c.id},${c.url}`);
+  const csv = [header, ...rows].join("\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "courses.csv";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+interface ImportResult {
+  added: number;
+  skipped: number;
+  failed: number;
+}
 
 export function CoursesClient() {
-  const { data: courses, isLoading } = useCourses();
+  const { data: courses = [], isLoading } = useCourses();
   const { mutate: removeCourse } = useRemoveCourse();
+  const { mutateAsync: addCourse } = useAddCourse();
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<ImportResult | null>(null);
+
+  async function handleImportCsv(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!fileInputRef.current) return;
+    fileInputRef.current.value = ""; // reset so same file can be picked again
+    if (!file) return;
+
+    const text = await file.text();
+    const [headerLine, ...dataLines] = text.trim().split("\n");
+
+    const headers = headerLine.split(",").map((h) => h.trim().toLowerCase());
+    const urlColIndex = headers.indexOf("course url");
+    const idColIndex = headers.indexOf("course id");
+    if (urlColIndex === -1) return;
+
+    const existingIds = new Set(courses.map((c) => c.id));
+
+    let added = 0;
+    let skipped = 0;
+    let failed = 0;
+
+    setImporting(true);
+    setImportResult(null);
+
+    for (const line of dataLines) {
+      if (!line.trim()) continue;
+      const cols = line.split(",").map((c) => c.trim());
+      const courseUrl = cols[urlColIndex];
+      const courseId = idColIndex !== -1 ? cols[idColIndex] : undefined;
+
+      if (!courseUrl) continue;
+
+      if (courseId && existingIds.has(courseId)) {
+        skipped++;
+        continue;
+      }
+
+      try {
+        const course = await addCourse(courseUrl);
+        existingIds.add(course.id);
+        added++;
+      } catch {
+        failed++;
+      }
+    }
+
+    setImporting(false);
+    setImportResult({ added, skipped, failed });
+  }
 
   if (isLoading) {
     return (
@@ -27,8 +100,84 @@ export function CoursesClient() {
           title="Courses"
           description="Structured playlists and learning paths from YouTube."
         />
-        <AddCourseDialog />
+        <div className="flex items-center gap-2">
+          {/* Hidden file input */}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".csv"
+            className="hidden"
+            onChange={handleImportCsv}
+          />
+
+          {/* Import CSV */}
+          <button
+            onClick={() => fileInputRef.current?.click()}
+            disabled={importing}
+            title="Import courses from CSV"
+            className="inline-flex items-center gap-2 rounded-lg border border-yt-spec-outline bg-yt-spec-surface-card px-3.5 py-2 text-xs font-medium text-yt-spec-text-secondary transition-all hover:border-yt-spec-call-to-action/60 hover:text-yt-spec-call-to-action focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yt-spec-call-to-action disabled:pointer-events-none disabled:opacity-50"
+          >
+            {importing ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <Upload className="size-3.5" />
+            )}
+            {importing ? "Importing…" : "Import CSV"}
+          </button>
+
+          {/* Export CSV */}
+          {courses.length > 0 && (
+            <button
+              onClick={() => exportCoursesCsv(courses)}
+              title="Export courses as CSV"
+              className="inline-flex items-center gap-2 rounded-lg border border-yt-spec-outline bg-yt-spec-surface-card px-3.5 py-2 text-xs font-medium text-yt-spec-text-secondary transition-all hover:border-yt-spec-call-to-action/60 hover:text-yt-spec-call-to-action focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yt-spec-call-to-action"
+            >
+              <Download className="size-3.5" />
+              Export CSV
+            </button>
+          )}
+          <AddCourseDialog />
+        </div>
       </div>
+
+      {/* Import result banner */}
+      {importResult && (
+        <div className="mb-6 flex items-start gap-3 rounded-xl border border-yt-spec-outline bg-yt-spec-surface-card p-4 text-sm animate-[fade-in-up_0.3s_cubic-bezier(0.16,1,0.3,1)_both]">
+          {importResult.failed > 0 && importResult.added === 0 ? (
+            <XCircle className="mt-0.5 size-4 shrink-0 text-yt-spec-error-indicator" />
+          ) : (
+            <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-green-500" />
+          )}
+          <div className="flex-1">
+            <p className="font-medium text-yt-spec-text-primary">
+              Import complete
+            </p>
+            <p className="mt-0.5 text-xs text-yt-spec-text-secondary">
+              {importResult.added > 0 && (
+                <span className="mr-3">
+                  <span className="font-semibold text-green-500">{importResult.added}</span> added
+                </span>
+              )}
+              {importResult.skipped > 0 && (
+                <span className="mr-3">
+                  <span className="font-semibold">{importResult.skipped}</span> already added
+                </span>
+              )}
+              {importResult.failed > 0 && (
+                <span>
+                  <span className="font-semibold text-yt-spec-error-indicator">{importResult.failed}</span> failed
+                </span>
+              )}
+            </p>
+          </div>
+          <button
+            onClick={() => setImportResult(null)}
+            className="text-xs text-yt-spec-text-disabled hover:text-yt-spec-text-secondary"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {!courses?.length ? (
         <EmptyState
